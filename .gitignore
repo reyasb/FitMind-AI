@@ -1,0 +1,35 @@
+node_modules/
+build/
+dist/
+coverage/
+.firebase/
+.DS_Store
+*.log
+*.tmp
+
+# Environment files (keep .env.example trackable)
+.env*
+!.env.example
+
+# Firebase Admin / private key material (never commit)
+*service-account*.json
+*serviceAccount*.json
+*adminsdk*.json
+firebase-credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Unused legacy AI Studio applet config (separate project metadata)
+firebase-applet-config.json
+
+# Local tool / agent session artifacts
+.aistudio/
+.github/modernize/
+public/assets/aistudio/
+
+# Backup, draft, and recovery rules artifacts
+DRAFT_firestore.rules
+*.backup
+*.failed-recovery

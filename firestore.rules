@@ -1,0 +1,668 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Baseline Auth, Ownership & Primitive Validation Helpers
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isOwnGetDoc(userId) {
+      return isOwner(userId)
+        && (resource == null || resource.data.userId == request.auth.uid);
+    }
+
+    function isOwnExistingDoc(userId) {
+      return isOwner(userId)
+        && resource != null
+        && resource.data.userId == request.auth.uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 3
+        && val.size() <= 200
+        && val.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isPositiveOrZeroNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isValidStringList(listVal, maxSize) {
+      return listVal is list
+        && listVal.size() <= maxSize
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidMapList(listVal, maxSize) {
+      return listVal is list
+        && listVal.size() <= maxSize
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isValidFitnessGoal(goal) {
+      return goal is string && goal in [
+        '',
+        'Bulk / Muscle Gain',
+        'Cut / Fat Loss',
+        'Body Recomposition',
+        'Strength',
+        'Endurance',
+        'General Fitness'
+      ];
+    }
+
+    // =========================================================================
+    // Entity Validators (Strictly Synced with firebase-blueprint.json)
+    // =========================================================================
+
+    function isValidProfileMap(p) {
+      return p is map
+        && p.keys().hasOnly([
+          'fullName',
+          'firstName',
+          'lastName',
+          'email',
+          'roleLabel',
+          'avatarUrl',
+          'country',
+          'age',
+          'gender',
+          'heightCm',
+          'currentWeightKg',
+          'targetWeightKg',
+          'startWeightKg',
+          'targetDate',
+          'targetPace',
+          'units',
+          'activeBlock'
+        ])
+        && p.keys().hasAll([
+          'fullName',
+          'firstName',
+          'email',
+          'age',
+          'heightCm',
+          'currentWeightKg',
+          'targetWeightKg',
+          'units'
+        ])
+        && isBoundedString(p.fullName, 1, 120)
+        && isBoundedString(p.firstName, 1, 60)
+        && (!('lastName' in p) || isBoundedString(p.lastName, 0, 60))
+        && isValidEmail(p.email)
+        && (!('roleLabel' in p) || isBoundedString(p.roleLabel, 0, 80))
+        && (!('avatarUrl' in p) || isBoundedString(p.avatarUrl, 0, 500))
+        && (!('country' in p) || isBoundedString(p.country, 0, 80))
+        && isPositiveOrZeroNumber(p.age, 120)
+        && (!('gender' in p) || isBoundedString(p.gender, 0, 40))
+        && isPositiveOrZeroNumber(p.heightCm, 280)
+        && isPositiveOrZeroNumber(p.currentWeightKg, 400)
+        && isPositiveOrZeroNumber(p.targetWeightKg, 400)
+        && (!('startWeightKg' in p) || isPositiveOrZeroNumber(p.startWeightKg, 400))
+        && (!('targetDate' in p) || isBoundedString(p.targetDate, 0, 32))
+        && (!('targetPace' in p) || p.targetPace in ['Conservative', 'Steady', 'Ambitious', 'Flexible'])
+        && p.units in ['metric', 'imperial']
+        && (!('activeBlock' in p) || isBoundedString(p.activeBlock, 0, 120));
+    }
+
+    function isValidFitnessProfileMap(fp) {
+      return fp is map
+        && fp.keys().hasOnly([
+          'experienceLevel',
+          'activityLevel',
+          'gymAccess',
+          'availableEquipment',
+          'weeklySessionTarget',
+          'sessionDurationMin',
+          'preferredTrainingStyle',
+          'dietaryPreference',
+          'allergies',
+          'foodRestrictions',
+          'mealsPerDay',
+          'preferredFoods',
+          'foodsToAvoid',
+          'nutritionBudget',
+          'dailyCalorieTarget',
+          'dailyProteinTargetG',
+          'dailyCarbTargetG',
+          'dailyFatTargetG'
+        ])
+        && fp.keys().hasAll([
+          'experienceLevel',
+          'activityLevel',
+          'gymAccess',
+          'availableEquipment',
+          'weeklySessionTarget',
+          'sessionDurationMin',
+          'dietaryPreference'
+        ])
+        && fp.experienceLevel in ['Beginner', 'Intermediate', 'Advanced']
+        && fp.activityLevel in [
+          'Sedentary',
+          'Lightly active',
+          'Moderately active',
+          'Very active',
+          'Extremely active'
+        ]
+        && fp.gymAccess in ['Commercial gym', 'Home workout', 'Both']
+        && isValidStringList(fp.availableEquipment, 25)
+        && isPositiveOrZeroNumber(fp.weeklySessionTarget, 7)
+        && isPositiveOrZeroNumber(fp.sessionDurationMin, 180)
+        && (!('preferredTrainingStyle' in fp) || isBoundedString(fp.preferredTrainingStyle, 0, 120))
+        && fp.dietaryPreference in ['Vegetarian', 'Vegan', 'Eggetarian', 'Non-vegetarian', 'Other']
+        && (!('allergies' in fp) || isValidStringList(fp.allergies, 20))
+        && (!('foodRestrictions' in fp) || isValidStringList(fp.foodRestrictions, 20))
+        && (!('mealsPerDay' in fp) || isPositiveOrZeroNumber(fp.mealsPerDay, 8))
+        && (!('preferredFoods' in fp) || isValidStringList(fp.preferredFoods, 25))
+        && (!('foodsToAvoid' in fp) || isValidStringList(fp.foodsToAvoid, 25))
+        && (!('nutritionBudget' in fp) || fp.nutritionBudget in ['', 'Budget-friendly', 'Balanced', 'Premium'])
+        && (!('dailyCalorieTarget' in fp) || isPositiveOrZeroNumber(fp.dailyCalorieTarget, 10000))
+        && (!('dailyProteinTargetG' in fp) || isPositiveOrZeroNumber(fp.dailyProteinTargetG, 600))
+        && (!('dailyCarbTargetG' in fp) || isPositiveOrZeroNumber(fp.dailyCarbTargetG, 1200))
+        && (!('dailyFatTargetG' in fp) || isPositiveOrZeroNumber(fp.dailyFatTargetG, 400));
+    }
+
+    function isValidUserFields(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'email',
+        'profile',
+        'fitnessProfile',
+        'fitnessGoal',
+        'onboardingCompleted',
+        'onboardingStep',
+        'targets',
+        'onboardingDraft',
+        'plannerConfig',
+        'weekPlan',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasAll([
+        'uid',
+        'email',
+        'profile',
+        'fitnessProfile',
+        'fitnessGoal',
+        'onboardingCompleted',
+        'onboardingStep',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid == userId
+      && isValidEmail(data.email)
+      && isValidProfileMap(data.profile)
+      && isValidFitnessProfileMap(data.fitnessProfile)
+      && isValidFitnessGoal(data.fitnessGoal)
+      && data.onboardingCompleted is bool
+      && data.onboardingStep is int
+      && data.onboardingStep >= 0
+      && data.onboardingStep <= 5
+      && (!('targets' in data) || (data.targets is map && data.targets.size() <= 24))
+      && (!('onboardingDraft' in data) || (data.onboardingDraft is map && data.onboardingDraft.size() <= 35))
+      && (!('plannerConfig' in data) || (data.plannerConfig is map && data.plannerConfig.size() <= 12))
+      && (!('weekPlan' in data) || isValidMapList(data.weekPlan, 7));
+    }
+
+    function isValidWorkout(data, userId, workoutId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'date',
+        'dayShort',
+        'title',
+        'muscleGroups',
+        'durationMin',
+        'calories',
+        'totalVolumeKg',
+        'completedSets',
+        'totalExercises',
+        'personalRecords',
+        'createdAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'date',
+        'dayShort',
+        'title',
+        'muscleGroups',
+        'durationMin',
+        'calories',
+        'totalVolumeKg',
+        'completedSets',
+        'totalExercises',
+        'personalRecords',
+        'createdAt'
+      ])
+      && data.id == workoutId
+      && data.userId == userId
+      && isBoundedString(data.date, 4, 20)
+      && isBoundedString(data.dayShort, 2, 10)
+      && isBoundedString(data.title, 1, 140)
+      && isValidStringList(data.muscleGroups, 12)
+      && isPositiveOrZeroNumber(data.durationMin, 600)
+      && isPositiveOrZeroNumber(data.calories, 10000)
+      && isPositiveOrZeroNumber(data.totalVolumeKg, 500000)
+      && isPositiveOrZeroNumber(data.completedSets, 200)
+      && isPositiveOrZeroNumber(data.totalExercises, 50)
+      && isValidStringList(data.personalRecords, 20)
+      && data.createdAt == request.time;
+    }
+
+    function isValidNutritionLog(data, userId, logId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'date',
+        'slot',
+        'name',
+        'category',
+        'servingSize',
+        'quantity',
+        'calories',
+        'proteinG',
+        'carbsG',
+        'fatG',
+        'time',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'date',
+        'slot',
+        'name',
+        'category',
+        'servingSize',
+        'quantity',
+        'calories',
+        'proteinG',
+        'carbsG',
+        'fatG',
+        'time',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.id == logId
+      && data.userId == userId
+      && isBoundedString(data.date, 4, 20)
+      && data.slot in ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
+      && isBoundedString(data.name, 1, 140)
+      && isBoundedString(data.category, 1, 40)
+      && isBoundedString(data.servingSize, 1, 80)
+      && isPositiveOrZeroNumber(data.quantity, 50)
+      && isPositiveOrZeroNumber(data.calories, 10000)
+      && isPositiveOrZeroNumber(data.proteinG, 500)
+      && isPositiveOrZeroNumber(data.carbsG, 1000)
+      && isPositiveOrZeroNumber(data.fatG, 500)
+      && isBoundedString(data.time, 1, 24);
+    }
+
+    function isValidWeightEntry(data, userId, entryId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'date',
+        'weightKg',
+        'note',
+        'createdAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'date',
+        'weightKg',
+        'note',
+        'createdAt'
+      ])
+      && data.id == entryId
+      && data.userId == userId
+      && isBoundedString(data.date, 4, 20)
+      && (data.weightKg is int || data.weightKg is float)
+      && data.weightKg > 15 && data.weightKg <= 400
+      && isBoundedString(data.note, 0, 240)
+      && data.createdAt == request.time;
+    }
+
+    function isValidMeasurementEntry(data, userId, measurementId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'date',
+        'weightKg',
+        'bodyFatPct',
+        'chestCm',
+        'waistCm',
+        'hipsCm',
+        'armsCm',
+        'thighsCm',
+        'calvesCm',
+        'note',
+        'createdAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'date',
+        'weightKg',
+        'bodyFatPct',
+        'chestCm',
+        'waistCm',
+        'hipsCm',
+        'armsCm',
+        'thighsCm',
+        'calvesCm',
+        'note',
+        'createdAt'
+      ])
+      && data.id == measurementId
+      && data.userId == userId
+      && isBoundedString(data.date, 4, 20)
+      && (data.weightKg is int || data.weightKg is float)
+      && data.weightKg > 15 && data.weightKg <= 400
+      && isPositiveOrZeroNumber(data.bodyFatPct, 75)
+      && isPositiveOrZeroNumber(data.chestCm, 250)
+      && isPositiveOrZeroNumber(data.waistCm, 250)
+      && isPositiveOrZeroNumber(data.hipsCm, 250)
+      && isPositiveOrZeroNumber(data.armsCm, 100)
+      && isPositiveOrZeroNumber(data.thighsCm, 150)
+      && isPositiveOrZeroNumber(data.calvesCm, 100)
+      && isBoundedString(data.note, 0, 240)
+      && data.createdAt == request.time;
+    }
+
+    function isValidHealthLog(data, userId, logId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'date',
+        'waterGoalMl',
+        'sleepGoalHours',
+        'stepGoal',
+        'stepsToday',
+        'waterEntries',
+        'sleepEntries',
+        'weeklySteps',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'date',
+        'waterGoalMl',
+        'sleepGoalHours',
+        'stepGoal',
+        'stepsToday',
+        'waterEntries',
+        'sleepEntries',
+        'weeklySteps',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.id == logId
+      && data.userId == userId
+      && isBoundedString(data.date, 4, 20)
+      && isPositiveOrZeroNumber(data.waterGoalMl, 15000)
+      && isPositiveOrZeroNumber(data.sleepGoalHours, 18)
+      && isPositiveOrZeroNumber(data.stepGoal, 100000)
+      && isPositiveOrZeroNumber(data.stepsToday, 150000)
+      && isValidMapList(data.waterEntries, 40)
+      && isValidMapList(data.sleepEntries, 30)
+      && data.weeklySteps is list
+      && data.weeklySteps.size() == 7
+      && data.weeklySteps[0] is map;
+    }
+
+    function isValidHabit(data, userId, habitId) {
+      return data.keys().hasOnly([
+        'id',
+        'userId',
+        'name',
+        'category',
+        'targetLabel',
+        'streakDays',
+        'completed',
+        'weekHistory',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasAll([
+        'id',
+        'userId',
+        'name',
+        'category',
+        'targetLabel',
+        'streakDays',
+        'completed',
+        'weekHistory',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.id == habitId
+      && data.userId == userId
+      && isBoundedString(data.name, 1, 100)
+      && isBoundedString(data.category, 1, 40)
+      && isBoundedString(data.targetLabel, 1, 80)
+      && isPositiveOrZeroNumber(data.streakDays, 5000)
+      && data.completed is bool
+      && data.weekHistory is list
+      && data.weekHistory.size() == 7
+      && data.weekHistory[0] is bool;
+    }
+
+    // =========================================================================
+    // Default Deny Fallback
+    // =========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Per-User Isolated Collections
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserFields(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidUserFields(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email',
+          'profile',
+          'fitnessProfile',
+          'fitnessGoal',
+          'onboardingCompleted',
+          'onboardingStep',
+          'targets',
+          'onboardingDraft',
+          'plannerConfig',
+          'weekPlan',
+          'updatedAt',
+          'name',
+          'selectedGoal',
+          'profileJson',
+          'preferencesJson',
+          'targetsJson',
+          'onboardingDraftJson',
+          'plannerConfigJson',
+          'weekPlanJson'
+        ]);
+
+      allow delete: if isOwner(userId);
+
+      match /workouts/{workoutId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(workoutId)
+          && isValidWorkout(request.resource.data, userId, workoutId);
+        allow update: if false;
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /nutritionLogs/{logId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(logId)
+          && isValidNutritionLog(request.resource.data, userId, logId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwnExistingDoc(userId)
+          && isValidId(logId)
+          && isValidNutritionLog(request.resource.data, userId, logId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.date == resource.data.date
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'slot',
+            'name',
+            'category',
+            'servingSize',
+            'quantity',
+            'calories',
+            'proteinG',
+            'carbsG',
+            'fatG',
+            'time',
+            'updatedAt'
+          ]);
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /weightHistory/{entryId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(entryId)
+          && isValidWeightEntry(request.resource.data, userId, entryId);
+        allow update: if false;
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /measurements/{measurementId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(measurementId)
+          && isValidMeasurementEntry(request.resource.data, userId, measurementId);
+        allow update: if false;
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /healthLogs/{logId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(logId)
+          && isValidHealthLog(request.resource.data, userId, logId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwnExistingDoc(userId)
+          && isValidId(logId)
+          && isValidHealthLog(request.resource.data, userId, logId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'date',
+            'waterGoalMl',
+            'sleepGoalHours',
+            'stepGoal',
+            'stepsToday',
+            'waterEntries',
+            'sleepEntries',
+            'weeklySteps',
+            'updatedAt',
+            'waterEntriesJson',
+            'sleepEntriesJson',
+            'weeklyStepsJson'
+          ]);
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /habits/{habitId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(habitId)
+          && isValidHabit(request.resource.data, userId, habitId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwnExistingDoc(userId)
+          && isValidId(habitId)
+          && isValidHabit(request.resource.data, userId, habitId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'category',
+            'targetLabel',
+            'streakDays',
+            'completed',
+            'weekHistory',
+            'updatedAt'
+          ]);
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /recipes/{recipeId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create, update: if false;
+        allow delete: if isOwnExistingDoc(userId);
+      }
+
+      match /assistantConversations/{conversationId} {
+        allow get: if isOwnGetDoc(userId);
+        allow list: if isOwner(userId);
+        allow create, update: if false;
+        allow delete: if isOwnExistingDoc(userId);
+      }
+    }
+  }
+}

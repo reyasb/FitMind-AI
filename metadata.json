@@ -1,0 +1,6 @@
+{
+  "name": "FITMIND AI",
+  "description": "Train Smarter. Eat Better. Evolve Stronger. A premium dark-mode fitness technology platform for intelligent workout planning, nutrition tracking, and performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

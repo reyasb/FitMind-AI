@@ -1,0 +1,368 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated FitMind AI user root profile, fitness onboarding state, deterministic targets, and active training plan.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "format": "email", "description": "Authenticated account email address." },
+        "profile": {
+          "type": "object",
+          "description": "Personal profile metadata (fullName, firstName, lastName, age, gender, heightCm, currentWeightKg, targetWeightKg, units, etc.)."
+        },
+        "fitnessProfile": {
+          "type": "object",
+          "description": "Training experience, activity level, equipment, dietary preference, allergies, and macro targets."
+        },
+        "fitnessGoal": { "type": "string", "description": "Primary fitness goal selected during onboarding." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether onboarding has been finalized." },
+        "onboardingStep": { "type": "integer", "description": "Current onboarding step index (0..5)." },
+        "targets": { "type": "object", "description": "Deterministic metabolic and macro target snapshot." },
+        "onboardingDraft": { "type": "object", "description": "In-progress onboarding draft fields." },
+        "plannerConfig": { "type": "object", "description": "Workout planner split and configuration." },
+        "weekPlan": { "type": "array", "description": "Active 7-day personalized workout schedule." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "profile",
+        "fitnessProfile",
+        "fitnessGoal",
+        "onboardingCompleted",
+        "onboardingStep",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutRecord": {
+      "title": "WorkoutRecord",
+      "description": "Completed workout session including exercise breakdown, sets, reps, weight lifted, duration, volume, PRs, and session notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string", "description": "User local ISO date YYYY-MM-DD." },
+        "dayShort": { "type": "string" },
+        "title": { "type": "string" },
+        "muscleGroups": { "type": "array", "items": { "type": "string" } },
+        "durationMin": { "type": "number" },
+        "calories": { "type": "number" },
+        "totalVolumeKg": { "type": "number" },
+        "completedSets": { "type": "integer" },
+        "totalExercises": { "type": "integer" },
+        "personalRecords": { "type": "array", "items": { "type": "string" } },
+        "exercises": {
+          "type": "array",
+          "description": "Detailed array of exercises with sets (setNumber, reps, weightKg, completed), restSeconds, and notes.",
+          "items": { "type": "object" }
+        },
+        "notes": { "type": "string", "description": "Optional session reflection or coaching notes." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "dayShort",
+        "title",
+        "muscleGroups",
+        "durationMin",
+        "calories",
+        "totalVolumeKg",
+        "completedSets",
+        "totalExercises",
+        "personalRecords",
+        "createdAt"
+      ]
+    },
+    "NutritionLog": {
+      "title": "NutritionLog",
+      "description": "Single logged meal item with deterministic macros, fiber, serving metadata, and RAG nutrition provenance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string", "description": "User local ISO date YYYY-MM-DD." },
+        "slot": { "type": "string", "enum": ["Breakfast", "Lunch", "Dinner", "Snacks"] },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "servingSize": { "type": "string" },
+        "quantity": { "type": "number" },
+        "calories": { "type": "number" },
+        "proteinG": { "type": "number" },
+        "carbsG": { "type": "number" },
+        "fatG": { "type": "number" },
+        "fiberG": { "type": "number" },
+        "servingUnit": { "type": "string" },
+        "servingWeightGrams": { "type": "number" },
+        "sourceName": { "type": "string" },
+        "sourceReference": { "type": "string" },
+        "dataType": {
+          "type": "string",
+          "enum": [
+            "verified_composition",
+            "standard_recipe_estimate",
+            "user_recipe",
+            "approximate_estimate",
+            "user_provided"
+          ]
+        },
+        "confidence": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "loggedAt": { "type": "string", "format": "date-time" },
+        "time": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "slot",
+        "name",
+        "category",
+        "servingSize",
+        "quantity",
+        "calories",
+        "proteinG",
+        "carbsG",
+        "fatG",
+        "time",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeightEntry": {
+      "title": "WeightEntry",
+      "description": "Historical body weight weigh-in entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "weightKg": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "weightKg", "note", "createdAt"]
+    },
+    "MeasurementEntry": {
+      "title": "MeasurementEntry",
+      "description": "Body composition and tape measurement snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "weightKg": { "type": "number" },
+        "bodyFatPct": { "type": "number" },
+        "chestCm": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "hipsCm": { "type": "number" },
+        "armsCm": { "type": "number" },
+        "thighsCm": { "type": "number" },
+        "calvesCm": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "weightKg",
+        "bodyFatPct",
+        "chestCm",
+        "waistCm",
+        "hipsCm",
+        "armsCm",
+        "thighsCm",
+        "calvesCm",
+        "note",
+        "createdAt"
+      ]
+    },
+    "HealthLog": {
+      "title": "HealthLog",
+      "description": "Date-keyed daily health and recovery record (document ID = local YYYY-MM-DD).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Local ISO date YYYY-MM-DD (or legacy 'current')." },
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "waterGoalMl": { "type": "number" },
+        "sleepGoalHours": { "type": "number" },
+        "stepGoal": { "type": "number" },
+        "stepsToday": { "type": "number" },
+        "waterEntries": { "type": "array", "items": { "type": "object" } },
+        "sleepEntries": { "type": "array", "items": { "type": "object" } },
+        "weeklySteps": { "type": "array", "items": { "type": "object" } },
+        "recoveryScore": { "type": "number" },
+        "recoveryNote": { "type": "string" },
+        "habitCompletions": { "type": "object", "description": "Map of habitId -> completed boolean for this date." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "waterGoalMl",
+        "sleepGoalHours",
+        "stepGoal",
+        "stepsToday",
+        "waterEntries",
+        "sleepEntries",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "User-configured daily wellness habit with streak tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "targetLabel": { "type": "string" },
+        "streakDays": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "weekHistory": { "type": "array", "items": { "type": "boolean" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "category",
+        "targetLabel",
+        "streakDays",
+        "completed",
+        "weekHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "User-created custom recipe with RAG-resolved ingredients, deterministic totals, per-serving nutrition, and optional external HTTPS image URL.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "recipeName": { "type": "string" },
+        "description": { "type": "string" },
+        "foodCategory": { "type": "string" },
+        "ingredients": { "type": "array", "items": { "type": "object" } },
+        "totalWeightGrams": { "type": "number" },
+        "totalCalories": { "type": "number" },
+        "totalProtein": { "type": "number" },
+        "totalCarbohydrates": { "type": "number" },
+        "totalFat": { "type": "number" },
+        "totalFiber": { "type": "number" },
+        "servingCount": { "type": "number" },
+        "perServingNutrition": { "type": "object" },
+        "preparationMethod": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "isFavorite": { "type": "boolean" },
+        "provenanceSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "recipeName",
+        "description",
+        "foodCategory",
+        "ingredients",
+        "totalWeightGrams",
+        "totalCalories",
+        "totalProtein",
+        "totalCarbohydrates",
+        "totalFat",
+        "totalFiber",
+        "servingCount",
+        "perServingNutrition",
+        "preparationMethod",
+        "imageUrl",
+        "isFavorite",
+        "provenanceSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssistantConversation": {
+      "title": "AssistantConversation",
+      "description": "Persistent RAG AI Assistant conversation thread scoped strictly to the owning user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "messages": { "type": "array", "items": { "type": "object" } },
+        "messageCount": { "type": "integer" },
+        "lastQuestionPreview": { "type": "string" },
+        "lastAnswerPreview": { "type": "string" },
+        "sourceIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "messages",
+        "messageCount",
+        "lastQuestionPreview",
+        "lastAnswerPreview",
+        "sourceIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Root user profile, onboarding status, and personalized workout plan."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutRecord" },
+      "description": "Completed workout history records with full exercise/set details and edit support."
+    },
+    "/users/{userId}/nutritionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/NutritionLog" },
+      "description": "User-scoped meal log records with fiber and RAG provenance metadata."
+    },
+    "/users/{userId}/weightHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/WeightEntry" },
+      "description": "Historical weigh-ins."
+    },
+    "/users/{userId}/measurements/{measurementId}": {
+      "schema": { "$ref": "#/entities/MeasurementEntry" },
+      "description": "Body composition and circumference measurements."
+    },
+    "/users/{userId}/healthLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HealthLog" },
+      "description": "Date-keyed daily water, sleep, steps, recovery, and habit completion history."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User wellness habit definitions and streaks."
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "Custom recipes with deterministic RAG nutrition totals (text-only or optional external HTTPS image URL)."
+    },
+    "/users/{userId}/assistantConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AssistantConversation" },
+      "description": "Persistent RAG AI Assistant conversation threads."
+    }
+  }
+}
