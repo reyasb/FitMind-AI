@@ -20,7 +20,7 @@ FitMind AI is a web application designed to simplify fitness and wellness manage
 - **Deployment:** Vercel & Render
 
 ### 🌐 Live Demo
-[Visit FitMind AI](https://fitmind-ai-sigma.vercel.app)
+[Visit FitMind AI](https://fit-mind-5grb48d5t-reyas-b.vercel.app/)
 
 
 ### 👨‍💻 Author
