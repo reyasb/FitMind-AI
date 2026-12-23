@@ -37,6 +37,7 @@ const __dirname = path.dirname(__filename);
 export interface CreateAppOptions {
   authMiddleware?: RequestHandler;
   adminFirestore?: Firestore | null;
+  allowedOrigins?: string[];
   rateLimitStorePath?: string;
   parseRateLimit?: { windowMs: number; maxRequests: number };
   apiRateLimit?: { windowMs: number; maxRequests: number };
@@ -44,6 +45,52 @@ export interface CreateAppOptions {
   disableStaticServing?: boolean;
   extractFoodFn?: typeof extractFoodEntitiesWithGemini;
   assistantPipelineDeps?: AssistantRagPipelineDependencies;
+}
+
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:3000',
+];
+
+function normalizeOrigin(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '*') return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function resolveAllowedOrigins(configured?: string[]): Set<string> {
+  const allowlist = new Set<string>();
+  const rawList =
+    configured !== undefined
+      ? configured
+      : (process.env.ALLOWED_ORIGINS ?? '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+
+  for (const entry of rawList) {
+    const normalized = normalizeOrigin(entry);
+    if (normalized) {
+      allowlist.add(normalized);
+    }
+  }
+
+  if (configured === undefined && process.env.NODE_ENV !== 'production') {
+    for (const devOrigin of DEFAULT_DEV_ORIGINS) {
+      allowlist.add(devOrigin);
+    }
+  }
+
+  return allowlist;
 }
 
 function resolveDistDir(): string {
@@ -87,10 +134,48 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  const allowedOrigins = resolveAllowedOrigins(options.allowedOrigins);
+  const disableStaticServing =
+    options.disableStaticServing ??
+    ['true', '1'].includes((process.env.DISABLE_STATIC_SERVING ?? '').trim().toLowerCase());
+
   // Security headers compatible with embedded preview and production hosting
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Strict CORS allowlist for cross-origin API requests (e.g. Vercel -> Render).
+  // Never emits wildcard '*'. Runs before auth so OPTIONS preflights succeed.
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const originHeader = req.headers.origin;
+    if (typeof originHeader !== 'string' || originHeader.trim().length === 0) {
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+      next();
+      return;
+    }
+
+    res.setHeader('Vary', 'Origin');
+    const normalizedOrigin = normalizeOrigin(originHeader);
+    if (!normalizedOrigin || !allowedOrigins.has(normalizedOrigin)) {
+      res.status(403).json({ error: 'Origin is not allowed by CORS policy.' });
+      return;
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '600');
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
     next();
   });
 
@@ -691,7 +776,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   // Vite Dev Middleware / Production Static Serving
   // =========================================================================
 
-  if (!options.disableStaticServing) {
+  if (!disableStaticServing) {
     if (process.env.NODE_ENV !== 'production') {
       // Dynamic import ensures production builds never load Vite at runtime
       const { createServer: createViteServer } = await import('vite');
@@ -712,6 +797,10 @@ export async function createApp(options: CreateAppOptions = {}) {
         res.sendFile(indexHtml);
       });
     }
+  } else {
+    app.use((_req: Request, res: Response) => {
+      res.status(404).json({ error: 'Not found.' });
+    });
   }
 
   // =========================================================================
